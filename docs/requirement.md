@@ -17,6 +17,7 @@ Based on [design.md](./design.md).
 - Send readings over HTTPS with an API key.
 - Give each reading a unique `event_id`, and reuse it when retrying.
 - Make readings realistic (normal levels, daily pattern, noise).
+- Make the reading interval a setting (default 5 seconds).
 - Add problems on purpose: spikes, worsening, silent devices, retries, bad data.
 - Record those problems so we can check that alerts fire.
 
@@ -101,6 +102,7 @@ Based on [design.md](./design.md).
 - Which vital signs does a reading contain, and in what units?
 - How long do we keep data in TimescaleDB?
 - Which LLM do we use?
+- Is a clinician app UI in scope, or only the Read API?
 - How do we run everything locally for development?
 
 ## 13. Done when
