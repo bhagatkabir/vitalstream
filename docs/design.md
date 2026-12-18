@@ -32,7 +32,7 @@ flowchart LR
 
 ## 2. Scale
 
-- 100,000 devices, one reading every 5 seconds
+- 100,000 devices, one reading every 5 seconds (interval is configurable)
 - About 20,000 readings per second
 - About 1.7 billion readings per day
 
@@ -66,10 +66,50 @@ flowchart LR
 
 - Patients are created only by the **data generator**, before the platform runs. No API adds them.
 - Each patient gets a random ID called `patient_ref`. It is the only patient ID used across the platform.
-- Patient data is split in two:
-  - **Identity vault:** name, MRN, date of birth, ward and bed. Only the Identity service can read it.
-  - **Platform metadata:** age band, sex, alert profile, status. Nothing that identifies a person.
 - The `patient_ref` is random (not built from the name or MRN), never changes, and is never reused.
+
+### Where patient data lives
+
+| Store | What it holds | Who can read it |
+|---|---|---|
+| **Identity vault** | `patient_ref` + name, MRN, date of birth, ward, bed | Identity service only |
+| **Platform metadata** | `patient_ref` + age band, sex, alert profile, status | All platform services |
+| **device_assignments** (platform metadata) | which device is on which `patient_ref`, from when to when | Stream processor |
+| **Readings** (TimescaleDB, Kafka, S3) | `patient_ref` stamped on each reading | Platform services |
+
+The two halves are joined only by the `patient_ref`.
+
+### Example: Emma Clarke
+
+The data generator creates Emma and gives her `patient_ref = 7f3c9a2e…`.
+
+**Identity vault** (who she is):
+```
+patient_ref: 7f3c9a2e…   name: Emma Clarke   MRN: MRN-004512
+date_of_birth: 1961-04-12   ward: Ward 3   bed: 12
+```
+
+**Platform metadata** (no identity):
+```
+patient_ref: 7f3c9a2e…   age_band: 60-69   sex: F
+alert_profile: adult_standard   status: admitted
+```
+
+**device_assignments:**
+```
+device_id: D-1042   patient_ref: 7f3c9a2e…   from: 2026-12-15 08:40   to: (still active)
+```
+
+### How a reading gets the patient_ref
+
+1. Device `D-1042` sends a reading: `SpO₂ 88%`. It doesn't know about any patient.
+2. The **Stream processor** looks up `device_assignments`: *who wore D-1042 at this time?* → `7f3c9a2e…`
+3. It stamps the reading with `patient_ref: 7f3c9a2e…` and saves it.
+4. The **Alert engine** uses the platform metadata (`adult_standard`, `admitted`) to decide that 88% is too low, and raises an alert with `patient_ref` only.
+5. The **Notification service** asks the **Identity service** for the ward and bed → `Ward 3, Bed 12`, and sends: *"CRITICAL · Ward 3 Bed 12: SpO₂ 88%"*.
+6. In the **clinician app**, a logged-in nurse sees the name "Emma Clarke", resolved through the Read API and the Identity service.
+
+Her name never travels with the reading. Only the `patient_ref` does.
 
 ## 6. Alert notifications
 
